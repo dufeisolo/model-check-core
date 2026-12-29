@@ -1,5 +1,15 @@
 # Model Check Core v2.0
 
+[![CI](https://github.com/dufeisolo/model-check-core/actions/workflows/ci.yml/badge.svg)](https://github.com/dufeisolo/model-check-core/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg)](https://www.python.org/downloads/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
+[![Release v2.0.0](https://img.shields.io/badge/release-v2.0.0-059669.svg)](https://github.com/dufeisolo/model-check-core/releases/tag/v2.0.0)
+
+> [!TIP]
+> **中文用户请点击这里 👉 [查看完整中文说明文档 (README.zh-CN.md)](./README.zh-CN.md)**
+>
+> 也可以直接访问在线验真平台体验已托管的官方多语言行为指纹库：**[model-check.org/models](https://model-check.org/models)**
+
 [中文文档 (README.zh-CN.md)](./README.zh-CN.md) · [Methodology & Probe Crafting Guide](./docs/methodology.md) · [Live Online Verifier (model-check.org)](https://model-check.org/models)
 
 **Model Check Core** is an open-source, lightweight **L2 black-box LLM behavioral fingerprinting engine and bank-building toolkit**. It verifies whether an OpenAI- or Anthropic-compatible API endpoint genuinely serves the declared model using low-cost multilingual short-answer probes and weighted Laplace-smoothed log-likelihood scoring—with zero vector models, zero database dependencies, and zero API key retention.

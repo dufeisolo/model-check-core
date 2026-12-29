@@ -1,5 +1,10 @@
 # Model Check Core v2.0
 
+[![CI](https://github.com/dufeisolo/model-check-core/actions/workflows/ci.yml/badge.svg)](https://github.com/dufeisolo/model-check-core/actions/workflows/ci.yml)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB.svg)](https://www.python.org/downloads/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
+[![Release v2.0.0](https://img.shields.io/badge/release-v2.0.0-059669.svg)](https://github.com/dufeisolo/model-check-core/releases/tag/v2.0.0)
+
 [English README](./README.md) · [方法论与探针提炼指南](./docs/methodology.md) · [在线验真平台 (model-check.org)](https://model-check.org/models)
 
 **Model Check Core** 是一个轻量、可审计的开源 **L2 黑盒大模型行为指纹检测引擎与自建库工具链**。通过低成本多语言短答探针与加权 Laplace 平滑对数似然模型，帮助你验证第三方 OpenAI / Anthropic 兼容中转接口是否真实提供所声明的模型——零向量模型、零数据库依赖、API Key 零留存。
@@ -54,7 +59,47 @@ model-check compare \
   --rounds 3 \
   --trust-env-proxy
 
-# 3. 使用自建指纹库验真（退出码：0=通过，1=不确定/异常，2=高置信度不符）
+# 3. 四步自建私有 L2 指纹库（参考 docs/methodology.md 构造 30~40 道私有候选题）
+export OPENROUTER_API_KEY="sk-or-..."
+
+# 3.1 采集官方直连 fit 样本（3~5 轮，支持断点续采）
+model-check bank collect \
+  --catalog my_bank/catalog.json \
+  --probes my_bank/candidate_probes.json \
+  --journal my_bank/fit.jsonl \
+  --split fit --rounds 5 --batch-prefix fit --concurrency 3 --trust-env-proxy
+
+# 3.2 次模贪心筛选高区分度正式题（保证语言均衡与近亲分离度）
+model-check bank select \
+  --catalog my_bank/catalog.json \
+  --probes my_bank/candidate_probes.json \
+  --journal my_bank/fit.jsonl \
+  --output my_bank/selected_probes.json \
+  --target 12 --min-per-language 2
+
+# 3.3 另采独立 calibration 样本（4 轮）并冻结生成只读指纹库
+model-check bank collect \
+  --catalog my_bank/catalog.json \
+  --probes my_bank/selected_probes.json \
+  --journal my_bank/cal.jsonl \
+  --split calibration --rounds 4 --batch-prefix cal --concurrency 3 --trust-env-proxy
+
+model-check bank freeze \
+  --catalog my_bank/catalog.json \
+  --selected my_bank/selected_probes.json \
+  --fit-journal my_bank/fit.jsonl \
+  --cal-journal my_bank/cal.jsonl \
+  --out-dir my_banks/my_family --pool-rounds 3
+
+# 3.4 盲测 / 库外反例验收 & 查看脱敏健康画像
+model-check bank validate \
+  --questions my_banks/my_family/questions.json \
+  --library my_banks/my_family/fingerprints.json \
+  --journal my_bank/blind.jsonl --split blind --pool-rounds 3
+
+model-check bank inspect --banks-dir my_banks
+
+# 4. 使用自建指纹库在线验真（退出码：0=通过，1=不确定/异常，2=高置信度不符）
 export MODEL_CHECK_API_KEY="sk-relay-..."
 model-check verify \
   --base-url https://relay.example.com/v1 \
@@ -63,7 +108,7 @@ model-check verify \
   --json
 ```
 
-完整 4 步自建库命令与 5 类高区分度探针提炼手法，请阅读 [docs/methodology.md](./docs/methodology.md)。
+完整的 5 类高区分度探针提炼手法与数学推导，请阅读 [docs/methodology.md](./docs/methodology.md)。
 
 ---
 
