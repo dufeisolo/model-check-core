@@ -1,213 +1,150 @@
+# Model Check Core v2.0
 
+[中文文档 (README.zh-CN.md)](./README.zh-CN.md) · [Methodology & Probe Crafting Guide](./docs/methodology.md) · [Live Online Verifier (model-check.org)](https://model-check.org/models)
 
-<div align="center">
-  
-# Model Check Core (`model-check`)
+**Model Check Core** is an open-source, lightweight **L2 black-box LLM behavioral fingerprinting engine and bank-building toolkit**. It verifies whether an OpenAI- or Anthropic-compatible API endpoint genuinely serves the declared model using low-cost multilingual short-answer probes and weighted Laplace-smoothed log-likelihood scoring—with zero vector models, zero database dependencies, and zero API key retention.
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![CI](https://img.shields.io/badge/CI-passing-brightgreen.svg)](tests/)
-[![Tests](https://img.shields.io/badge/tests-81%20passed-brightgreen.svg)](tests/)
-[![Online Service](https://img.shields.io/badge/Online%20Web-model--check.org-00b894.svg)](https://model-check.org)
-
-**极速、轻量、专业的大模型 API 中转站检测工具（LLM API Inspector）**  
-*针对模型替换、模型掺水、模型降智等场景，确保买到真实的大模型API*
-
-[在线免安装体检](https://model-check.org) • [快速上手](#-快速上手) • [检测模式](#-检测模式分层) • [检测项目全景](#-检测了哪些内容29-项探针全景) • [Python SDK](#-python-sdk-使用)
-
-</div>
+> **v2.0 Hard-Fork Notice:** Starting with `v2.0.0`, `model-check-core` is an independent project focused exclusively on **L2 behavioral fingerprinting** and no longer maintains backwards compatibility with legacy L1 protocol probes. Looking for the legacy `v0.1` / `v1.0` L1 protocol checker? See the [`v1-legacy`](https://github.com/dufeisolo/model-check-core/tree/v1-legacy) branch or [`v1.0.0`](https://github.com/dufeisolo/model-check-core/releases/tag/v1.0.0) tag.
 
 ---
 
-## 🎯 为什么需要 Model Check？
+## Why No Production Question Bank Is Bundled
 
-接入第三方 API 中转站或聚合网关时，很多开发者常遇到这样的困扰：
-- ❌ **“为什么我的 Cursor / Cline / NextChat 一用就报错？”** —— 表面返回 HTTP 200，但实际工具调用（Tools）或流式输出被中间件阉割。
-- ❌ **“我买的 Claude/openai 模型是不是被替换了？”** —— 拿廉价小模型套壳回显，或者删掉了 Prompt Caching 导致开销剧增。
-- ❌ **“这个中转商到底稳不稳？”** —— 接口报错格式混乱、Token 计费暗中虚标、视觉多模态丢包。
+Publishing exact production verification prompts lets dishonest relays configure trivial bypass rules (`if prompt in known_prompts: route_to_official() else: route_to_cheap_model()`). Therefore, `model-check-core` follows a strict **anti-gaming Open Core boundary**:
 
-**Model Check** 通过多维度接口调用和探测，可快速或深度检测模型真假。
-
-> 🌐 **免安装在线体检**：如果你不想在本地配置环境，欢迎直接使用免费在线体检站：[**model-check.org**](https://model-check.org)
+- **100% open & auditable**: Scoring engine, multi-protocol client, A/B live comparator, submodular greedy bank builder, calibration/validation pipeline, and probe-crafting methodology.
+- **Zero private banks exposed**: Build and rotate your own private fingerprint banks with `model-check bank`, or try an instant A/B check with `model-check compare`.
+- **Hosted official banks**: Want to test a relay immediately without building your own bank? Try the hosted verifier and inspect model profiles at [model-check.org/models](https://model-check.org/models).
 
 ---
 
-## ✨ 四大核心特点
+## Features
 
-<table>
-  <tr>
-    <td width="50%">
-      <h3>⚡ 极速低耗，立等可取</h3>
-      <p>单次体检仅需 <b>15 ~ 30 秒</b>，总消耗约几千 Token（成本不足几分钱），采用智能并发与熔断保护，不浪费你的宝贵额度。</p>
-    </td>
-    <td width="50%">
-      <h3>🔄 双协议全自动适配</h3>
-      <p>自动嗅探 <b>Anthropic Messages 原生协议</b> 与 <b>OpenAI 兼容协议</b>，内置 <code>max_completion_tokens</code> 等新版推理模型参数自适应与智能回退。</p>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <h3>🔒 零落库安全防御</h3>
-      <p>API Key 仅在当前单次内存进程中使用，<b>绝不写入磁盘、日志或外部网络</b>；内置公网 IP 白名单校验与 <b>DNS 防重绑定（防 SSRF）</b>。</p>
-    </td>
-    <td width="50%">
-      <h3>🛠️ 多场景自由接入</h3>
-      <p>支持开箱即用的终端彩色 CLI、一行命令免安装运行（<code>uvx</code>）、Python SDK 代码级嵌入，以及用于团队监控的 CI/CD 自动化工作流。</p>
-    </td>
-  </tr>
-</table>
+- **Zero-Key Offline Demo (`model-check demo`)**: Inspect strict pass, relay-compatible pass, and mismatch red-card scoring in 3 seconds without an API key.
+- **Instant Live A/B Comparison (`model-check compare`)**: Compare a trusted official endpoint directly against a candidate relay across multiple rounds (default: 3) without pre-building a bank.
+- **Full Bank-Building Pipeline (`model-check bank`)**: `collect` (resumable JSONL) → `select` (two-stage submodular greedy) → `freeze` (calibrated single & pooled thresholds + `questions_sha256`) → `validate` (blind + out-of-bank negative controls) → `inspect` (desensitized health metrics).
+- **Multi-Protocol Transport**: Auto-detects **OpenAI Chat Completions**, **OpenAI Responses**, **Anthropic Messages**, and **Google Gemini OpenAI-compatible** endpoints.
+- **Flexible Network Controls**:
+  - Safe HTTPS public-only default;
+  - `--trust-env-proxy` for local CLI users behind `HTTP_PROXY` / `HTTPS_PROXY`;
+  - `--allow-private-network` for auditing internal corporate LLM gateways or local Ollama/vLLM servers;
+  - `--strict-public` for DNS-pinned SSRF-hardened web service deployments.
 
 ---
 
-## 🧭 检测模式分层与研发进度
+## Quick Start
 
-Model Check 规划了三层梯度检测架构，兼顾“日常秒级体检”与“深度防伪鉴真”：
-
-| 检测层级 | 研发状态 | 模式定位 | 核心目标 | 耗时与 Token 消耗 | 开放形态 |
-| :--- | :---: | :--- | :--- | :--- | :--- |
-| **L1 极速黑盒体检** | 🟢 **已发布开源** | **功能与协议排障** | 协议规范、SSE 流式、Tools、视觉多模态、Prompt Caching、参数容差矩阵 | **15~30 秒**<br>约 3K~5K Tokens | **完全开源（本项目）**<br>CLI / 本地 / CI 均可跑 |
-| **L2 行为指纹比对** | 🟡 **正在研发中** | **模型防伪鉴真** | 8组判别知识盲区、指令遵从边界、对齐风格，提取特征向量比对 | **1~2 分钟**<br>约 2.5 万 Tokens | 依托云端官方金标指纹库持续更新比对 |
-| **L3 深度能力曲线** | 🔵 **正在调研中** | **性能与降智筛查** | 参数化数理、代码逻辑、长文本对抗评测，识别量化缩水与模型降智 | **3~5 分钟**<br>约 10 万 Tokens | 防刷题动态题库，后续上线深度评测站 |
-
-
----
-
-## 📋 检测了哪些内容？（29 项探针全景）
-
-L1 极速体检覆盖了 API 渠道日常运行最容易踩坑的全部核心维度。
-
-> 💡 **代号说明**：
-> - `p1 ~ p16`：**Anthropic 协议探针代号**（**P** = **P**robe，对应 Claude 官方 `/v1/messages` 格式）。
-> - `o1 ~ o13`：**OpenAI 协议探针代号**（**O** = **O**penAI，对应 `/v1/chat/completions` 兼容格式）。  
-> 对应体检报告与排障日志中每一项测试维度的唯一追踪 ID。
-
-
-### 1. 基础协议与数据流传输（通信基石）
-| 探针项目 | 说明与排查痛点 | Anthropic | OpenAI |
-| :--- | :--- | :---: | :---: |
-| **连通性与结构** | 校验接口能否返回合法的标准 JSON 响应结构 | ✅ (p1) | ✅ (o1) |
-| **模型回显严格核对** | 检查返回的 `model` 字段是否与声明一致（防低劣换壳冒充） | ✅ (p2) | ✅ (o2) |
-| **SSE 流式传输规范** | 校验打字机流式事件流是否完整，是否出现断流、漏 chunk | ✅ (p4) | ✅ (o4) |
-| **错误对象规范性** | 故意触发错误，校验返回的错误格式是否符合官方 SDK 规范 | ✅ (p7) | — |
-| **Stop 停止词与截断** | 验证 `stop` 序列与 `max_tokens` 参数是否真实生效截断 | ✅ (p8, p9) | ✅ (o3, o5) |
-
-### 2. 高阶模型能力支持（功能是否被中转站阉割）
-| 探针项目 | 说明与排查痛点 | Anthropic | OpenAI |
-| :--- | :--- | :---: | :---: |
-| **Tool Use (工具调用)** | 验证函数调用（Function Calling）能否正常触发并传参 | ✅ (p10) | ✅ (o8) |
-| **Vision (视觉多模态)** | 传入 Base64 图像，验证模型能否正确辨析视觉内容 | ✅ (p13) | ✅ (o9) |
-| **Document (文档解析)** | 传入 PDF 等原生文档结构，检验多模态文档解析能力 | ✅ (p14) | — |
-| **Prompt Caching** | 测试提示词缓存机制是否生效（直接影响中转使用成本与速度） | ✅ (p6) | — |
-| **Reasoning Effort** | 检验 o1/o3/o4/GPT-5 等新一代推理模型的思考参数兼容性 | — | ✅ (o10) |
-
-### 3. 一致性与稳定性校验（暗坑检测）
-| 探针项目 | 说明与排查痛点 | Anthropic | OpenAI |
-| :--- | :--- | :---: | :---: |
-| **Token Usage 计数审计** | 审计返回的 input/output token 与实际文本偏差（防虚标扣费） | ✅ (p5) | ✅ (o11) |
-| **System Prompt 遵从** | 检验前置系统指令是否被网关中间件吞掉或篡改 | ✅ (p12) | ✅ (o7) |
-| **多轮上下文记忆** | 检验两轮连续对话中的上下文保持能力（首次成功即短路结束） | ✅ (p11) | ✅ (o6) |
-| **响应头与重放缓存** | 探测响应头指纹特征，检验是否存在陈旧数据缓存直接重放 | ✅ (p3, p15)| ✅ (o12) |
-
-### 4. 渠道底层指纹探针（高阶识别）
-* **参数校验边界矩阵**（Anthropic p16 / OpenAI o13）：
-  探测网关对 `temperature` 越界值（0.0, 1.5, 3.0 等）、`top_p` 越界形态的拦截态度，并嗅探对侧端点（如 `/v1/messages`）。该探针权重为 0（不影响得分），专门用于识别中转网关背后的底层路由架构。
-
----
-
-## 🚀 快速上手
-
-### 方式 1：免安装直接运行（推荐 uvx）
-
-无需配置 Python 环境，一行命令直接对目标渠道做体检：
+### Install
 
 ```bash
-uvx --from model-check-core model-check --url https://api.your-relay.com/v1 --key sk-xxxxxx --model claude-sonnet-4-5
+git clone https://github.com/dufeisolo/model-check-core.git
+cd model-check-core
+uv sync --extra dev
+# or: pip install -e ".[dev]"
 ```
 
-### 方式 2：使用 pip 安装并运行
+### 1. Run the Zero-Key Offline Demo (3 seconds)
 
 ```bash
-pip install model-check-core
+model-check demo
 ```
 
-安装完成后在终端运行：
+### 2. Run a Live A/B Comparison Against an Official Endpoint
 
 ```bash
-model-check --url https://api.your-relay.com/v1 --key sk-xxxxxx --model gpt-4o
+export OFFICIAL_API_KEY="sk-official-..."
+export TARGET_API_KEY="sk-relay-..."
+
+model-check compare \
+  --official-url https://api.openai.com/v1 \
+  --official-model gpt-4o \
+  --target-url https://relay.example.com/v1 \
+  --target-model gpt-4o \
+  --probes examples/demo_probes.example.json \
+  --rounds 3 \
+  --trust-env-proxy
 ```
 
-> 💡 **小技巧**：你也可以通过环境变量传入 API Key，避免在终端命令历史中留下记录：
-> ```bash
-> export OPENAI_API_KEY="sk-xxxxxx"
-> model-check --url https://api.your-relay.com/v1 --model gpt-4o
-> ```
+### 3. Build Your Own Private L2 Fingerprint Bank
 
----
-
-## 🖥️ 命令行参数与报告导出
-
-```text
-用法: model-check [选项]
-
-选项:
-  -u, --url TEXT        API Base URL (例如: https://api.openai.com/v1) [必需]
-  -k, --key TEXT        API Key (默认自动读取 MODEL_CHECK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY)
-  -m, --model TEXT      声明的模型名称 (默认: claude-sonnet-4-5)
-  -o, --output PATH     导出检测报告文件路径 (.md 或 .json)
-  --format [table|json|markdown]
-                        控制台输出格式 (默认: table)
-  --no-color            禁用彩色终端输出
-  -h, --help            显示帮助信息并退出
-```
-
-### 一键导出 Markdown 渠道体检报告
+Craft a private pool of 30–40 multilingual short-answer probes using the 5 patterns in [docs/methodology.md](./docs/methodology.md), configure `catalog.json` (see `examples/catalog.example.json`), then run:
 
 ```bash
-model-check -u https://api.your-relay.com/v1 -m claude-sonnet-4-5 -o channel_report.md --format markdown
+export OPENROUTER_API_KEY="sk-or-..."
+
+# 1. Collect fitting samples (3-5 rounds, resumable)
+model-check bank collect \
+  --catalog my_bank/catalog.json \
+  --probes my_bank/candidate_probes.json \
+  --journal my_bank/fit.jsonl \
+  --split fit --rounds 5 --batch-prefix fit --concurrency 3
+
+# 2. Submodular greedy probe selection
+model-check bank select \
+  --catalog my_bank/catalog.json \
+  --probes my_bank/candidate_probes.json \
+  --journal my_bank/fit.jsonl \
+  --output my_bank/selected_probes.json \
+  --target 12 --min-per-language 2
+
+# 3. Collect independent calibration samples (4 rounds) & freeze
+model-check bank collect \
+  --catalog my_bank/catalog.json \
+  --probes my_bank/selected_probes.json \
+  --journal my_bank/cal.jsonl \
+  --split calibration --rounds 4 --batch-prefix cal --concurrency 3
+
+model-check bank freeze \
+  --catalog my_bank/catalog.json \
+  --selected my_bank/selected_probes.json \
+  --fit-journal my_bank/fit.jsonl \
+  --cal-journal my_bank/cal.jsonl \
+  --out-dir my_banks/my_family --pool-rounds 3
+
+# 4. Validate on blind & negative-control journals, then inspect
+model-check bank validate \
+  --questions my_banks/my_family/questions.json \
+  --library my_banks/my_family/fingerprints.json \
+  --journal my_bank/blind.jsonl --split blind --pool-rounds 3
+
+model-check bank inspect --banks-dir my_banks
 ```
-导出的 Markdown 报告会自动包含排版完整的检测表格与结论，非常适合直接粘贴到 GitHub Issue、社区论坛或团队内部分享。
 
----
+### 4. Verify Any Endpoint Against Your Frozen Bank
 
-## 🐍 Python SDK 使用
+```bash
+export MODEL_CHECK_API_KEY="sk-relay-..."
 
-你可以在自己的自动化测试套件或渠道定时健康检查脚本中直接引入：
-
-```python
-import asyncio
-from model_check import L1DetectionRequest, run_l1_detection
-
-async def main():
-    request = L1DetectionRequest(
-        base_url="https://api.your-relay.com/v1",
-        api_key="sk-xxxxxx",
-        declared_model="claude-sonnet-4-5",
-    )
-
-    def on_progress(event, data):
-        # 实时监听探测进度
-        if data.get("action") == "finished":
-            print(f"[{data.get('result').upper()}] {data.get('name')}")
-
-    result = await run_l1_detection(request, progress=on_progress)
-    
-    print("\n--- 体检总评 ---")
-    print("总体结论:", result["overall"])  # pass / fail / inconclusive
-    print(f"得分: {result['score']}% (通过线: {result['pass_threshold']}%)")
-    print(f"证据覆盖率: {result['evidence_coverage']}%")
-
-asyncio.run(main())
+model-check verify \
+  --base-url https://relay.example.com/v1 \
+  --model claude-sonnet-4-5 \
+  --banks-dir ./my_banks \
+  --json
 ```
 
----
-
-## 🧭 开源协同与在线平台
-
-- **开源公共仓库 (`model-check-core`)**：作为完全透明、客观中立的 L1 协议与功能检测核心，欢迎社区开发者提交 PR，共同扩充模型能力表（`model_profiles.py`）及新协议适配。
-- **在线平台 ([model-check.org](https://model-check.org))**：提供免安装的 Web 可视化体检、中转站信誉看板，并持续跟踪维护官方基准指纹库。
+Exit codes for CI/CD canary integration: `0` = matched/consistent, `1` = insufficient/inconclusive/error, `2` = high-confidence mismatch / strong divergence.
 
 ---
 
-## 📄 许可证
+## Academic References
 
-本项目采用 [Apache License 2.0](LICENSE) 开源许可证。
+The behavioral fingerprinting methodology in this repository is grounded in and informed by:
+
+1. **LLMmap: Fingerprinting For Large Language Models** — Pasquini, Kornaropoulos, Ateniese (*USENIX Security*) · [arXiv:2407.15847](https://arxiv.org/abs/2407.15847)
+2. **Model Equality Testing: Which Model Is This API Serving?** — Gao, Liang, Guestrin (*Stanford / ICLR*) · [arXiv:2410.20247](https://arxiv.org/abs/2410.20247)
+3. **Are You Getting What You Pay For? Auditing Model Substitution in LLM APIs** — Cai, Shi, Zhao, Song (*UC Berkeley*) · [arXiv:2504.04715](https://arxiv.org/abs/2504.04715)
+4. **Reading Between the Lines: Towards Reliable Black-box LLM Fingerprinting via Zeroth-order Gradient Estimation (ZeroPrint)** — Shao et al. · [arXiv:2510.06605](https://arxiv.org/abs/2510.06605)
+
+---
+
+## Development & Tests
+
+All tests run 100% offline without API keys:
+
+```bash
+uv run --extra dev pytest -q
+```
+
+## Evidence Boundary & License
+
+Behavioral fingerprinting verifies statistical consistency of an endpoint's responses during a test run; it is **not** a cryptographic proof of underlying weights or vendor certification. Licensed under the [Apache License 2.0](./LICENSE).

@@ -1,58 +1,65 @@
-"""Model Check Core: 大模型 API 渠道 L1 极速体检核心。"""
+"""Model Check Core v2.0 — Black-box L2 LLM behavioral fingerprinting toolkit."""
 
+from model_check.builder import collect_samples, freeze_bank, select_probes, validate_bank
 from model_check.clients import ApiClient, ProtocolError
+from model_check.compare import compare_endpoints
 from model_check.config import Settings, get_settings
-from model_check.model_profiles import (
-    ModelProfile,
-    identity_probe_ids,
-    mandatory_probe_ids,
-    model_echo_matches,
-    probe_applicability,
-    resolve_model_profile,
+from model_check.fingerprint import (
+    BankMatch,
+    FingerprintOutcome,
+    LoadedBank,
+    classify_evidence,
+    classify_with_tier,
+    digest,
+    inspect_banks,
+    list_bank_models,
+    load_registry,
+    normalize_answer,
+    resolve_bank_model,
+    run_demo_quiz,
+    run_fingerprint_quiz,
+    score_multi,
 )
-from model_check.probes import ProbeResult, probe_summary, run_probes
-from model_check.runner import L1DetectionRequest, run_l1_detection
 from model_check.security import (
     PublicOnlyTransport,
     ResponseTooLarge,
     UnsafeTargetError,
+    normalize_base_url,
     normalize_public_base_url,
-    resolve_public_ips,
     validate_public_target,
 )
-from model_check.verdict import (
-    L1_HIGH,
-    L1_MIN_COVERAGE,
-    decide_l1,
-    decide_l1_public,
-)
 
-__version__ = "0.1.0"
+__version__ = "2.0.0"
 
 __all__ = [
+    "__version__",
     "ApiClient",
+    "BankMatch",
+    "FingerprintOutcome",
+    "LoadedBank",
     "ProtocolError",
-    "Settings",
-    "get_settings",
-    "ModelProfile",
-    "resolve_model_profile",
-    "model_echo_matches",
-    "probe_applicability",
-    "mandatory_probe_ids",
-    "identity_probe_ids",
-    "ProbeResult",
-    "probe_summary",
-    "run_probes",
-    "L1DetectionRequest",
-    "run_l1_detection",
-    "UnsafeTargetError",
-    "ResponseTooLarge",
     "PublicOnlyTransport",
+    "ResponseTooLarge",
+    "Settings",
+    "UnsafeTargetError",
+    "classify_evidence",
+    "classify_with_tier",
+    "collect_samples",
+    "compare_endpoints",
+    "digest",
+    "freeze_bank",
+    "get_settings",
+    "inspect_banks",
+    "list_bank_models",
+    "load_registry",
+    "normalize_answer",
+    "normalize_base_url",
     "normalize_public_base_url",
+    "resolve_bank_model",
+    "run_demo_quiz",
+    "run_fingerprint_quiz",
+    "score_multi",
+    "select_probes",
+    "validate_bank",
     "validate_public_target",
-    "resolve_public_ips",
-    "L1_HIGH",
-    "L1_MIN_COVERAGE",
-    "decide_l1",
-    "decide_l1_public",
 ]

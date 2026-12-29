@@ -1,17 +1,34 @@
 [project]
 name = "model-check-core"
-version = "0.1.0"
-description = "Fast, lightweight black-box diagnostic & inspection tool for LLM API channels (L1 protocol, tools, vision, streaming)."
+version = "2.0.0"
+description = "Open-source black-box LLM behavioral fingerprinting engine and bank-building toolkit (L2 multilingual short-answer verification)."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 authors = [
     { name = "Model Check Team", email = "contact@model-check.org" }
 ]
-keywords = ["llm", "api", "relay", "diagnostic", "anthropic", "openai", "inspector", "checker"]
+keywords = [
+    "llm",
+    "fingerprinting",
+    "model-identification",
+    "api-verification",
+    "black-box-auditing",
+    "anthropic",
+    "openai",
+    "deepseek",
+    "gemini",
+]
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Operating System :: OS Independent",
+    "Topic :: Security",
     "Topic :: Software Development :: Testing",
 ]
 dependencies = [
@@ -24,6 +41,11 @@ dev = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
 ]
+
+[project.urls]
+Homepage = "https://model-check.org"
+Repository = "https://github.com/dufeisolo/model-check-core"
+Issues = "https://github.com/dufeisolo/model-check-core/issues"
 
 [project.scripts]
 model-check = "model_check.cli:main"

@@ -1,7 +1,11 @@
-"""公网检测目标的安全校验与受限 HTTP 传输。
+"""Target URL validation, SSRF protection, and size-limited HTTP transport.
 
-目标域名在每次连接前重新解析，并把请求固定到已验证的公网 IP，避免 DNS
-重绑定把 API Key 带入内网。原始 Host 与 TLS SNI 保持不变。
+In strict public mode (recommended for multi-tenant web services), targets must
+use public HTTPS hosts and every connection re-resolves DNS and pins the socket
+to a verified public IP while preserving Host headers and TLS SNI.
+
+For local CLI / enterprise gateway auditing, callers may explicitly enable
+``allow_private_network=True`` to inspect localhost or internal gateways.
 """
 
 from __future__ import annotations
@@ -13,60 +17,19 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
-
 from model_check.config import async_timeout
 
 
 class UnsafeTargetError(ValueError):
-    """目标 URL 不符合公网检测安全要求。"""
+    """Raised when a target URL violates the active network security policy."""
 
 
 class ResponseTooLarge(httpx.StreamError):
-    """上游响应超过允许大小。"""
+    """Raised when an upstream response exceeds the configured byte cap."""
 
 
 _BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".home", ".lan")
 DNS_TIMEOUT_S = 5.0
-
-
-def normalize_public_base_url(value: str) -> str:
-    """校验 URL 语法并返回规范化后的 HTTPS Base URL。"""
-    raw = (value or "").strip()
-    try:
-        parsed = urlsplit(raw)
-        port = parsed.port
-    except ValueError as exc:
-        raise UnsafeTargetError("API 地址格式不正确") from exc
-
-    if parsed.scheme.lower() != "https":
-        raise UnsafeTargetError("API 地址必须使用 HTTPS")
-    if not parsed.hostname:
-        raise UnsafeTargetError("API 地址缺少有效域名")
-    if parsed.username or parsed.password:
-        raise UnsafeTargetError("API 地址不能包含用户名或密码")
-    if parsed.query or parsed.fragment:
-        raise UnsafeTargetError("API 地址不能包含查询参数或片段")
-    if port is not None and not 1 <= port <= 65535:
-        raise UnsafeTargetError("API 地址端口无效")
-
-    host = parsed.hostname.rstrip(".").lower()
-    if host == "localhost" or host.endswith(_BLOCKED_HOST_SUFFIXES):
-        raise UnsafeTargetError("不能检测本机或内网地址")
-
-    try:
-        literal = ipaddress.ip_address(host.strip("[]"))
-    except ValueError:
-        literal = None
-    if literal is not None and not _is_public_ip(literal):
-        raise UnsafeTargetError("不能检测本机、私网或保留地址")
-
-    netloc = host
-    if ":" in host and not host.startswith("["):
-        netloc = f"[{host}]"
-    if port is not None and port != 443:
-        netloc = f"{netloc}:{port}"
-    path = parsed.path.rstrip("/")
-    return urlunsplit(("https", netloc, path, "", ""))
 
 
 def _is_public_ip(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
@@ -78,16 +41,67 @@ def _is_public_ip(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> boo
     )
 
 
+def normalize_base_url(value: str, *, allow_private_network: bool = False) -> str:
+    """Validate and normalize an API base URL.
+
+    By default only public HTTPS targets are accepted. Set
+    ``allow_private_network=True`` to permit HTTP and loopback/private targets
+    for local or internal enterprise gateway testing.
+    """
+    raw = (value or "").strip()
+    try:
+        parsed = urlsplit(raw)
+        port = parsed.port
+    except ValueError as exc:
+        raise UnsafeTargetError("Invalid API base URL syntax") from exc
+
+    scheme = parsed.scheme.lower()
+    allowed_schemes = ("https", "http") if allow_private_network else ("https",)
+    if scheme not in allowed_schemes:
+        msg = "API URL must use HTTP or HTTPS" if allow_private_network else "API URL must use HTTPS"
+        raise UnsafeTargetError(msg)
+    if not parsed.hostname:
+        raise UnsafeTargetError("API URL is missing a valid hostname")
+    if parsed.username or parsed.password:
+        raise UnsafeTargetError("API URL must not embed credentials")
+    if parsed.query or parsed.fragment:
+        raise UnsafeTargetError("API URL must not contain query parameters or fragments")
+    if port is not None and not 1 <= port <= 65535:
+        raise UnsafeTargetError("API URL port is out of range")
+
+    host = parsed.hostname.rstrip(".").lower()
+    if not allow_private_network:
+        if host == "localhost" or host.endswith(_BLOCKED_HOST_SUFFIXES):
+            raise UnsafeTargetError("Localhost and internal hostnames are blocked (use --allow-private-network to override)")
+        try:
+            literal = ipaddress.ip_address(host.strip("[]"))
+        except ValueError:
+            literal = None
+        if literal is not None and not _is_public_ip(literal):
+            raise UnsafeTargetError("Private, loopback, or reserved IP targets are blocked (use --allow-private-network to override)")
+
+    netloc = f"[{host}]" if (":" in host and not host.startswith("[")) else host
+    default_port = 443 if scheme == "https" else 80
+    if port is not None and port != default_port:
+        netloc = f"{netloc}:{port}"
+    path = parsed.path.rstrip("/")
+    return urlunsplit((scheme, netloc, path, "", ""))
+
+
+def normalize_public_base_url(value: str) -> str:
+    """Strict public HTTPS URL validator (blocks localhost and private IPs)."""
+    return normalize_base_url(value, allow_private_network=False)
+
+
 async def resolve_public_ips(host: str, port: int = 443) -> tuple[str, ...]:
-    """解析域名，要求解析结果全部为公网地址。"""
+    """Resolve ``host`` and require every returned IP address to be public."""
     try:
         async with async_timeout(DNS_TIMEOUT_S):
             infos = await asyncio.get_running_loop().getaddrinfo(
                 host, port, type=socket.SOCK_STREAM
             )
-
     except (OSError, TimeoutError) as exc:
-        raise UnsafeTargetError("API 域名无法解析") from exc
+        raise UnsafeTargetError("Unable to resolve API hostname") from exc
 
     addresses: list[str] = []
     for info in infos:
@@ -95,21 +109,21 @@ async def resolve_public_ips(host: str, port: int = 443) -> tuple[str, ...]:
         try:
             address = ipaddress.ip_address(raw)
         except ValueError as exc:
-            raise UnsafeTargetError("API 域名解析结果无效") from exc
+            raise UnsafeTargetError("DNS resolution returned an invalid IP address") from exc
         if not _is_public_ip(address):
-            raise UnsafeTargetError("API 域名解析到了非公网地址")
+            raise UnsafeTargetError("API hostname resolved to a non-public IP address")
         normalized = str(address)
         if normalized not in addresses:
             addresses.append(normalized)
     if not addresses:
-        raise UnsafeTargetError("API 域名没有可用的公网地址")
-    # IPv4 优先，降低部分上游公布 AAAA 但实际 IPv6 不可达造成的失败率。
+        raise UnsafeTargetError("No public IP addresses found for API hostname")
+    # Prefer IPv4 first to avoid broken AAAA-only routes on some relays.
     addresses.sort(key=lambda item: 1 if ":" in item else 0)
     return tuple(addresses)
 
 
 async def validate_public_target(value: str) -> str:
-    """完成语法和 DNS 两层校验，返回规范化 URL。"""
+    """Validate syntax and DNS resolution for a public HTTPS target."""
     normalized = normalize_public_base_url(value)
     parsed = urlsplit(normalized)
     await resolve_public_ips(parsed.hostname or "", parsed.port or 443)
@@ -135,7 +149,7 @@ class _LimitedResponseStream(httpx.AsyncByteStream):
 
 
 class PublicOnlyTransport(httpx.AsyncBaseTransport):
-    """只连接公网 HTTPS 地址，并限制单个响应的最大体积。"""
+    """Connect only to DNS-verified public HTTPS IPs with a response size cap."""
 
     def __init__(self, max_response_bytes: int = 2_000_000):
         self._transport = httpx.AsyncHTTPTransport(trust_env=False)
@@ -152,7 +166,6 @@ class PublicOnlyTransport(httpx.AsyncBaseTransport):
         except UnsafeTargetError as exc:
             raise httpx.ConnectError("connection target is not public", request=request) from exc
 
-        # 固定到已验证地址；Host 头与 TLS SNI 继续使用原始域名。
         pinned_url = request.url.copy_with(host=ips[0])
         extensions = dict(request.extensions)
         extensions["sni_hostname"] = host

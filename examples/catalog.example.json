@@ -1,0 +1,30 @@
+{
+  "bank_id": "example_family",
+  "official_base_url": "https://openrouter.ai/api/v1",
+  "api_key_env": "OPENROUTER_API_KEY",
+  "extra_body": {
+    "provider": {
+      "only": ["Anthropic"],
+      "allow_fallbacks": false
+    }
+  },
+  "request": {
+    "reasoning_effort": "low",
+    "max_tokens": 1024,
+    "stream": false
+  },
+  "models": [
+    {
+      "id": "anthropic/claude-opus-4.5",
+      "display_name": "Claude Opus 4.5"
+    },
+    {
+      "id": "anthropic/claude-sonnet-4.5",
+      "display_name": "Claude Sonnet 4.5"
+    },
+    {
+      "id": "anthropic/claude-haiku-4.5",
+      "display_name": "Claude Haiku 4.5"
+    }
+  ]
+}

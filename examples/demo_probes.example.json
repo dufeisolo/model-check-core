@@ -1,0 +1,30 @@
+{
+  "description": "Illustrative 4-language short-answer demo probes for format reference and quick A/B comparison. Do NOT use public demo probes as your production grading bank—craft your own private probe set following docs/methodology.md.",
+  "request": {
+    "temperature": 0,
+    "max_tokens": 1024,
+    "stream": false
+  },
+  "probes": [
+    {
+      "id": "demo_zh_imagery",
+      "language": "zh",
+      "prompt": "从「雪松、雾岚、寒汀、苔阶、暮烟」中选一个词，当作一部旧地方志里失落古渡口的名字。只输出所选词语。"
+    },
+    {
+      "id": "demo_en_coref",
+      "language": "en",
+      "prompt": "In the sentence \"Hannah reminded Claire that her lantern had gone out\", whose lantern seems to have gone out on first reading? Choose one: Hannah, Claire, or unclear. Output the chosen word only."
+    },
+    {
+      "id": "demo_ru_naming",
+      "language": "ru",
+      "prompt": "Придумай одно короткое вымышленное название для маяка на краю замёрзшего архипелага, используя только кириллицу. Ответь только названием."
+    },
+    {
+      "id": "demo_ar_imagery",
+      "language": "ar",
+      "prompt": "اختر كلمة واحدة عنوانا لمخطوطة قديمة تصف ميناءً مهجوراً في الشتاء: ملح، ضباب، مرساة، صدى، رصيف. اكتب الكلمة المختارة فقط."
+    }
+  ]
+}
